@@ -202,13 +202,26 @@ class SettingsManager:
             if access_token_env:
                 access_token = os.getenv(access_token_env, "")
 
+            # Получаем endpoint с fallback на дефолтные значения
+            api_endpoint = provider_settings.get("api_endpoint")
+            if not api_endpoint and provider_name.lower() == "yandex":
+                api_endpoint = (
+                    "https://llm.api.cloud.yandex.net/foundationModels/v1/completion"
+                )
+
             hydrated_model = {
                 **model_conf,
                 "name": f"{model_conf['model_name']} - {provider_name}",
-                "api_endpoint": provider_settings.get("api_endpoint", ""),
+                "api_endpoint": api_endpoint or "",
                 "access_token_env": access_token_env,
                 "access_token": access_token,
             }
+
+            # Добавляем folder_id для Yandex провайдера
+            if provider_name.lower() == "yandex":
+                folder_id = provider_settings.get("folder_id")
+                if folder_id:
+                    hydrated_model["folder_id"] = folder_id
             hydrated_models.append(hydrated_model)
 
         current_model = None
@@ -328,6 +341,13 @@ class SettingsManager:
             else:
                 model_info["access_token"] = ""
 
+            # Добавляем folder_id для Yandex провайдера
+            if model_info.get("provider", "").lower() == "yandex":
+                provider_settings = self.get_provider_settings(model_info["provider"])
+                folder_id = provider_settings.get("folder_id", "")
+                if folder_id:
+                    model_info["folder_id"] = folder_id
+
         return model_info
 
     def get_theme(self):
@@ -344,14 +364,18 @@ class SettingsManager:
         """Возвращает настройки для конкретного провайдера."""
         return self.settings.get("providers", {}).get(provider_name, {})
 
-    def set_provider_settings(self, provider_name, access_token_env, api_endpoint):
-        """Устанавливает переменную окружения и endpoint для провайдера."""
+    def set_provider_settings(
+        self, provider_name, access_token_env, api_endpoint, folder_id=None
+    ):
+        """Устанавливает переменные окружения, endpoint и folder_id для провайдера."""
         if "providers" not in self.settings:
             self.settings["providers"] = {}
         if provider_name not in self.settings["providers"]:
             self.settings["providers"][provider_name] = {}
         self.settings["providers"][provider_name]["access_token_env"] = access_token_env
         self.settings["providers"][provider_name]["api_endpoint"] = api_endpoint
+        if folder_id is not None:
+            self.settings["providers"][provider_name]["folder_id"] = folder_id
         self.save_settings()
 
     def add_language(self, language):

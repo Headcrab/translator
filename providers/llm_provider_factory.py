@@ -6,6 +6,7 @@ from .anthropic_provider import AnthropicProvider
 from .openrouter_provider import OpenRouterProvider
 from .google_provider import GoogleProvider
 from .custom_provider import CustomProvider
+from .yandex_provider import YandexProvider
 from typing import Dict, Any, List
 import asyncio
 import logging
@@ -32,6 +33,10 @@ class LLMProviderFactory:
             "OpenRouter": {
                 "endpoint": "https://openrouter.ai/api/v1/chat/completions",
                 "env_var": "OPENROUTER_API_KEY",
+            },
+            "Yandex": {
+                "endpoint": "https://llm.api.cloud.yandex.net/foundationModels/v1/completion",
+                "env_var": "YANDEX_API_KEY",
             },
             "Cerebras": {
                 "endpoint": "https://api.cerebras.ai/v1",
@@ -64,6 +69,8 @@ class LLMProviderFactory:
             return OpenRouterProvider(model_info)
         elif provider_name == "google":
             return GoogleProvider(model_info)
+        elif provider_name == "yandex":
+            return YandexProvider(model_info)
         elif provider_name in ["custom", "cerebras", "nebius"]:
             return CustomProvider(model_info)
         else:
@@ -110,6 +117,13 @@ class LLMProviderFactory:
                 "api_endpoint": "https://openrouter.ai/api/v1/chat/completions",
                 "model_name": "openai/gpt-3.5-turbo",
                 "access_token": api_keys.get("openrouter", ""),
+            },
+            "yandex": {
+                "provider": "yandex",
+                "api_endpoint": "https://llm.api.cloud.yandex.net/foundationModels/v1/completion",
+                "model_name": "yandexgpt-lite",
+                "access_token": api_keys.get("yandex", ""),
+                "folder_id": api_keys.get("yandex_folder_id", ""),
             },
         }
 

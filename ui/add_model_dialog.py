@@ -92,6 +92,11 @@ class AddModelDialog(QDialog):
         self.api_key_edit = QLineEdit()
         self.api_key_edit.setPlaceholderText("Имя переменной окружения для API ключа")
 
+        # Добавляем поле для folder_id (только для Yandex)
+        self.folder_id_edit = QLineEdit()
+        self.folder_id_edit.setPlaceholderText("Идентификатор каталога Yandex Cloud")
+        self.folder_id_label = QLabel("Folder ID:")
+
         # Прогресс бар для индикации загрузки
         self.progress_bar = QProgressBar()
         self.progress_bar.setMinimum(0)
@@ -102,6 +107,7 @@ class AddModelDialog(QDialog):
         form_layout = QFormLayout()
         form_layout.addRow("Провайдер:", self.provider_combo)
         form_layout.addRow("API Key Env:", self.api_key_edit)
+        form_layout.addRow(self.folder_id_label, self.folder_id_edit)
         form_layout.addRow("Поиск:", self.search_edit)
         form_layout.addRow("Модель:", model_layout)
         form_layout.addRow(self.stream_checkbox)
@@ -135,6 +141,10 @@ class AddModelDialog(QDialog):
         # Загружаем существующие модели
         self.load_existing_models()
 
+        # Скрываем поле folder_id по умолчанию (показывается только для Yandex)
+        self.folder_id_label.setVisible(False)
+        self.folder_id_edit.setVisible(False)
+
         # Инициализация начальных значений
         self.on_provider_changed(self.provider_combo.currentText())
         self.adjustSize()
@@ -149,6 +159,10 @@ class AddModelDialog(QDialog):
             self.model_name_edit.setEditText(edit_model_data.get("model_name", ""))
             self.stream_checkbox.setChecked(edit_model_data.get("streaming", False))
 
+            # Устанавливаем folder_id для Yandex при редактировании
+            if edit_model_data.get("provider", "").lower() == "yandex":
+                self.folder_id_edit.setText(edit_model_data.get("folder_id", ""))
+
         # Блокируем поля, если нет провайдеров
         if not self.available_providers:
             for w in [
@@ -157,6 +171,7 @@ class AddModelDialog(QDialog):
                 self.refresh_models_button,
                 self.stream_checkbox,
                 self.api_key_edit,
+                self.folder_id_edit,
             ]:
                 w.setEnabled(False)
 
@@ -204,6 +219,11 @@ class AddModelDialog(QDialog):
         if not self.available_providers:
             return
 
+        # Показываем/скрываем поле folder_id для Yandex
+        is_yandex = provider.lower() == "yandex"
+        self.folder_id_label.setVisible(is_yandex)
+        self.folder_id_edit.setVisible(is_yandex)
+
         # Очищаем список моделей и сбрасываем поиск
         self.model_name_edit.clear()
         self.search_edit.clear()
@@ -215,6 +235,10 @@ class AddModelDialog(QDialog):
             provider_settings.get("access_token_env")
             or self.provider_configs.get(provider, {}).get("env_var", "")
         )
+
+        # Для Yandex устанавливаем folder_id из настроек
+        if is_yandex:
+            self.folder_id_edit.setText(provider_settings.get("folder_id", ""))
 
         # Обновляем список доступных моделей для нового провайдера
         self.fetch_available_models()
@@ -245,6 +269,18 @@ class AddModelDialog(QDialog):
             "access_token": api_key,
         }
 
+        # Добавляем folder_id для Yandex
+        if provider.lower() == "yandex":
+            folder_id = self.folder_id_edit.text().strip()
+            if not folder_id:
+                QMessageBox.warning(
+                    self,
+                    "Ошибка",
+                    "Для получения списка моделей Yandex GPT требуется Folder ID.",
+                )
+                return []
+            config["folder_id"] = folder_id
+
         try:
             # Создаем провайдер через фабрику
             provider_instance = LLMProviderFactory.get_provider(config)
@@ -258,6 +294,9 @@ class AddModelDialog(QDialog):
 
     def fetch_available_models(self):
         """Получает список доступных моделей от провайдера."""
+        if hasattr(self, "_fetch_task") and not self._fetch_task.done():
+            self._fetch_task.cancel()
+
         self.refresh_models_button.setEnabled(False)
         self.progress_bar.show()
 
@@ -314,18 +353,47 @@ class AddModelDialog(QDialog):
                 self.refresh_models_button.setEnabled(True)
                 self.progress_bar.hide()
 
-        # Запускаем асинхронную операцию
-        asyncio.create_task(fetch())
+        # Запускаем задачу и сохраняем ссылку для отмены
+        try:
+            loop = asyncio.get_running_loop()
+            self._fetch_task = loop.create_task(fetch())
+        except RuntimeError:
+            # Если нет запущенного loop, используем qasync
+            import qasync
+
+            self._fetch_task = qasync.asyncio.create_task(fetch())
 
     def get_model_info(self) -> Optional[Dict[str, str]]:
         """Собирает информацию о модели из диалогового окна."""
         provider = self.provider_combo.currentText()
         access_token_env = self.api_key_edit.text().strip()
 
+        # Для Yandex проверяем folder_id
+        folder_id = ""
+        if provider.lower() == "yandex":
+            folder_id = self.folder_id_edit.text().strip()
+            if not folder_id:
+                QMessageBox.warning(
+                    self,
+                    "Ошибка",
+                    "Для Yandex GPT обязательно нужно указать Folder ID.",
+                )
+                return None
+
         provider_settings = self.settings_manager.get_provider_settings(provider)
-        self.settings_manager.set_provider_settings(
-            provider, access_token_env, provider_settings.get("api_endpoint")
-        )
+
+        # Сохраняем folder_id в настройки провайдера
+        if provider.lower() == "yandex":
+            self.settings_manager.set_provider_settings(
+                provider,
+                access_token_env,
+                provider_settings.get("api_endpoint"),
+                folder_id,
+            )
+        else:
+            self.settings_manager.set_provider_settings(
+                provider, access_token_env, provider_settings.get("api_endpoint")
+            )
 
         if not os.getenv(access_token_env):
             QMessageBox.warning(
@@ -342,11 +410,17 @@ class AddModelDialog(QDialog):
             )
             return None
 
-        return {
+        model_info = {
             "provider": provider,
             "model_name": model_name,
             "streaming": self.stream_checkbox.isChecked(),
         }
+
+        # Добавляем folder_id для Yandex
+        if provider.lower() == "yandex":
+            model_info["folder_id"] = folder_id
+
+        return model_info
 
     def apply_theme(self):
         """Применяет текущую тему к диалогу."""

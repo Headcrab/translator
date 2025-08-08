@@ -14,7 +14,7 @@ from PyQt5.QtNetwork import QLocalServer, QLocalSocket
 from PyQt5.QtCore import QObject, pyqtSignal
 
 # Глобальная переменная для debug режима
-DEBUG_MODE = True
+DEBUG_MODE = False
 
 
 def setup_logging(debug_mode=False):
