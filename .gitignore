@@ -2,6 +2,10 @@
 __pycache__/
 *.py[cod]
 *$py.class
+.pytest_cache/
+.pytest_tmp/
+.ruff_cache/
+.mypy_cache/
 
 # Distribution / packaging
 dist/
@@ -29,3 +33,6 @@ settings_local.py
 
 # Logs
 *.log
+
+# Local notes
+PLAN.md
