@@ -35,7 +35,23 @@ class AddModelDialog(QDialog):
         self.settings_manager = SettingsManager()
         self.existing_models = {}  # Словарь для хранения существующих моделей
         self.all_models = []  # Список всех моделей для текущего провайдера
+        self._accepted_model_info = None
         self.provider_configs = LLMProviderFactory.get_provider_configs()
+        self.provider_order = [
+            "OpenAI",
+            "Anthropic",
+            "Google",
+            "OpenRouter",
+            "Groq",
+            "DeepSeek",
+            "Mistral",
+            "xAI",
+            "Together",
+            "Perplexity",
+            "Yandex",
+            "Cerebras",
+            "Nebius",
+        ]
 
         self.setWindowTitle(
             "Редактировать модель" if edit_model_data else "Добавить модель"
@@ -46,19 +62,23 @@ class AddModelDialog(QDialog):
         # Поля ввода
         self.provider_combo = QComboBox()
 
-        # Фильтруем провайдеров, у которых есть ключ API
-        self.available_providers = {
-            provider
-            for provider, config in self.provider_configs.items()
-            if os.getenv(config["env_var"])
-        }
+        self.available_providers = set(self.provider_configs)
 
         # Если редактируем, добавляем провайдер текущей модели, даже если ключа нет
         if edit_model_data:
             self.available_providers.add(edit_model_data["provider"])
 
         if self.available_providers:
-            self.provider_combo.addItems(sorted(list(self.available_providers)))
+            ordered_providers = sorted(
+                self.available_providers,
+                key=lambda provider: (
+                    self.provider_order.index(provider)
+                    if provider in self.provider_order
+                    else len(self.provider_order),
+                    provider.lower(),
+                ),
+            )
+            self.provider_combo.addItems(ordered_providers)
         else:
             self.provider_combo.addItem("Нет доступных провайдеров")
             self.provider_combo.setEnabled(False)
@@ -117,8 +137,8 @@ class AddModelDialog(QDialog):
 
         # Информационная метка, если нет провайдеров
         self.no_providers_label = QLabel(
-            "Не найдены ключи API в переменных окружения.<br>"
-            "Добавьте ключ (например, OPENAI_API_KEY) и перезапустите приложение."
+            "Провайдеры доступны всегда.<br>"
+            "Для загрузки списка моделей нужен API ключ в окружении или в .env."
         )
         self.no_providers_label.setAlignment(Qt.AlignCenter)
         self.no_providers_label.setWordWrap(True)
@@ -185,6 +205,19 @@ class AddModelDialog(QDialog):
         # Очищаем список
         self.model_name_edit.clear()
 
+        existing_provider_models = [
+            model
+            for model in self.existing_models.values()
+            if model["provider"] == provider
+            and search_text.lower() in model["model_name"].lower()
+        ]
+        for model in existing_provider_models:
+            self.model_name_edit.addItem(
+                self.style().standardIcon(self.style().SP_DialogApplyButton),
+                model["model_name"],
+                model,
+            )
+
         # Фильтруем и добавляем только новые модели
         for model in self.all_models:
             if search_text.lower() in model[
@@ -209,10 +242,36 @@ class AddModelDialog(QDialog):
             key = f"{model['model_name']} - {model['provider']}"
             self.existing_models[key] = model
 
+    def _populate_existing_provider_models(self, provider: str):
+        """Показывает уже сохраненные модели для выбранного провайдера."""
+        self.model_name_edit.clear()
+        for model in self.existing_models.values():
+            if model["provider"] != provider:
+                continue
+            self.model_name_edit.addItem(
+                self.style().standardIcon(self.style().SP_DialogApplyButton),
+                model["model_name"],
+                model,
+            )
+
     def is_model_exists(self, model_name: str, provider: str) -> Optional[Dict]:
         """Проверяет, существует ли модель с таким именем и провайдером."""
         key = f"{model_name} - {provider}"
         return self.existing_models.get(key)
+
+    def _has_provider_credentials(self, provider: str) -> bool:
+        """Проверяет, можно ли тихо запросить список моделей без лишних warning."""
+        provider_config = self.provider_configs.get(provider, {})
+        api_key_env = self.api_key_edit.text().strip() or provider_config.get(
+            "env_var", ""
+        )
+        if not api_key_env or not os.getenv(api_key_env):
+            return False
+
+        if provider.lower() == "yandex" and not self.folder_id_edit.text().strip():
+            return False
+
+        return True
 
     def on_provider_changed(self, provider: str):
         """Обновляет подсказки в зависимости от выбранного провайдера."""
@@ -225,7 +284,6 @@ class AddModelDialog(QDialog):
         self.folder_id_edit.setVisible(is_yandex)
 
         # Очищаем список моделей и сбрасываем поиск
-        self.model_name_edit.clear()
         self.search_edit.clear()
         self.all_models.clear()
 
@@ -240,8 +298,11 @@ class AddModelDialog(QDialog):
         if is_yandex:
             self.folder_id_edit.setText(provider_settings.get("folder_id", ""))
 
-        # Обновляем список доступных моделей для нового провайдера
-        self.fetch_available_models()
+        self._populate_existing_provider_models(provider)
+
+        # Тихо подтягиваем модели только когда ключ уже настроен.
+        if self._has_provider_credentials(provider):
+            self.fetch_available_models()
 
     async def _fetch_models(self):
         """Асинхронно получает список моделей от выбранного провайдера."""
@@ -253,14 +314,12 @@ class AddModelDialog(QDialog):
             QMessageBox.warning(
                 self,
                 "Ошибка",
-                f"API ключ не найден. Пожалуйста, установите переменную окружения {api_key_env}",
+                f"API ключ не найден. Укажите {api_key_env} в переменных окружения или в .env.",
             )
             return []
 
         provider_settings = self.settings_manager.get_provider_settings(provider)
         endpoint = provider_settings.get("api_endpoint")
-
-        self.settings_manager.set_provider_settings(provider, api_key_env, endpoint)
 
         config = {
             "provider": provider.lower(),
@@ -365,6 +424,10 @@ class AddModelDialog(QDialog):
 
     def get_model_info(self) -> Optional[Dict[str, str]]:
         """Собирает информацию о модели из диалогового окна."""
+        return self._accepted_model_info
+
+    def accept(self):
+        """Проверяет форму и сохраняет provider settings только при подтверждении."""
         provider = self.provider_combo.currentText()
         access_token_env = self.api_key_edit.text().strip()
 
@@ -378,28 +441,15 @@ class AddModelDialog(QDialog):
                     "Ошибка",
                     "Для Yandex GPT обязательно нужно указать Folder ID.",
                 )
-                return None
+                return
 
         provider_settings = self.settings_manager.get_provider_settings(provider)
-
-        # Сохраняем folder_id в настройки провайдера
-        if provider.lower() == "yandex":
-            self.settings_manager.set_provider_settings(
-                provider,
-                access_token_env,
-                provider_settings.get("api_endpoint"),
-                folder_id,
-            )
-        else:
-            self.settings_manager.set_provider_settings(
-                provider, access_token_env, provider_settings.get("api_endpoint")
-            )
 
         if not os.getenv(access_token_env):
             QMessageBox.warning(
                 self,
                 "Внимание",
-                f"Переменная окружения '{access_token_env}' не установлена. Модель может не работать.",
+                f"Переменная '{access_token_env}' не найдена ни в окружении, ни в .env. Модель может не работать.",
             )
 
         model_name = self.model_name_edit.currentText().strip()
@@ -408,7 +458,7 @@ class AddModelDialog(QDialog):
             QMessageBox.warning(
                 self, "Ошибка", "Пожалуйста, выберите провайдера и модель."
             )
-            return None
+            return
 
         model_info = {
             "provider": provider,
@@ -420,7 +470,22 @@ class AddModelDialog(QDialog):
         if provider.lower() == "yandex":
             model_info["folder_id"] = folder_id
 
-        return model_info
+        self._accepted_model_info = model_info
+
+        self.settings_manager.set_provider_settings(
+            provider,
+            access_token_env,
+            provider_settings.get("api_endpoint"),
+            folder_id if provider.lower() == "yandex" else None,
+        )
+        super().accept()
+
+    def reject(self):
+        """Останавливает фоновую загрузку моделей при закрытии диалога."""
+        self._accepted_model_info = None
+        if hasattr(self, "_fetch_task") and not self._fetch_task.done():
+            self._fetch_task.cancel()
+        super().reject()
 
     def apply_theme(self):
         """Применяет текущую тему к диалогу."""

@@ -3,25 +3,99 @@ import os
 import sys
 
 
+OPENAI_COMPATIBLE_PROVIDER_DEFAULTS = {
+    "OpenRouter": {
+        "access_token_env": "OPENROUTER_API_KEY",
+        "api_endpoint": "https://openrouter.ai/api/v1/chat/completions",
+    },
+    "Groq": {
+        "access_token_env": "GROQ_API_KEY",
+        "api_endpoint": "https://api.groq.com/openai/v1/chat/completions",
+    },
+    "DeepSeek": {
+        "access_token_env": "DEEPSEEK_API_KEY",
+        "api_endpoint": "https://api.deepseek.com/v1/chat/completions",
+    },
+    "Mistral": {
+        "access_token_env": "MISTRAL_API_KEY",
+        "api_endpoint": "https://api.mistral.ai/v1/chat/completions",
+    },
+    "xAI": {
+        "access_token_env": "XAI_API_KEY",
+        "api_endpoint": "https://api.x.ai/v1/chat/completions",
+    },
+    "Together": {
+        "access_token_env": "TOGETHER_API_KEY",
+        "api_endpoint": "https://api.together.xyz/v1/chat/completions",
+    },
+    "Perplexity": {
+        "access_token_env": "PERPLEXITY_API_KEY",
+        "api_endpoint": "https://api.perplexity.ai/chat/completions",
+    },
+    "Cerebras": {
+        "access_token_env": "CEREBRAS_API_KEY",
+        "api_endpoint": "https://api.cerebras.ai/v1/chat/completions",
+    },
+    "Nebius": {
+        "access_token_env": "NEBIUS_API_KEY",
+        "api_endpoint": "https://api.studio.nebius.ai/v1/chat/completions",
+    },
+}
+
+
 class SettingsManager:
     _instance = None
+    SETTINGS_FILE_ENV_VAR = "LLM_TRANSLATOR_SETTINGS_FILE"
 
-    def __new__(cls):
-        if cls._instance is None:
+    def __new__(cls, settings_file=None):
+        resolved_settings_file = None
+        if settings_file:
+            resolved_settings_file = os.path.abspath(settings_file)
+
+        if (
+            cls._instance is None
+            or resolved_settings_file
+            and getattr(cls._instance, "settings_file", None) != resolved_settings_file
+        ):
             cls._instance = super().__new__(cls)
         return cls._instance
 
-    def __init__(self):
-        if not hasattr(self, "initialized"):
-            # Получить путь к файлу настроек через путь запуска программы
-            self.settings_file = os.path.join(
-                os.path.dirname(sys.argv[0]), "settings.json"
-            )
+    def __init__(self, settings_file=None):
+        resolved_settings_file = self._resolve_settings_file(settings_file)
+        if (
+            not hasattr(self, "initialized")
+            or getattr(self, "settings_file", None) != resolved_settings_file
+        ):
+            self.settings_file = resolved_settings_file
+            self._save_fallback_attempted = False
+            self._save_error_reported = False
             self.settings = self._load_settings()
             self.initialized = True
 
+    @classmethod
+    def reset_instance(cls):
+        """Сбрасывает singleton-инстанс. Нужен для тестов и переинициализации."""
+        cls._instance = None
+
+    def _resolve_settings_file(self, settings_file=None):
+        """Определяет итоговый путь к settings.json."""
+        explicit_path = settings_file or os.getenv(self.SETTINGS_FILE_ENV_VAR)
+        if explicit_path:
+            return os.path.abspath(explicit_path)
+
+        local_settings = os.path.abspath(
+            os.path.join(os.path.dirname(sys.argv[0]), "settings.json")
+        )
+        user_settings = os.path.join(self._resolve_user_config_dir(), "settings.json")
+
+        if os.path.exists(local_settings):
+            return local_settings
+        if os.path.exists(user_settings):
+            return user_settings
+        return local_settings
+
     def _load_settings(self):
-        """Загружает настройки из файла. Если файл не существует, создает его с дефолтными настройками."""
+        """Загружает настройки из файла. Если файла нет, возвращает дефолтные."""
         default_settings = {
             "window": {"x": 100, "y": 100, "width": 800, "height": 600},
             "settings_window": {
@@ -33,24 +107,17 @@ class SettingsManager:
             "providers": {
                 "OpenAI": {
                     "access_token_env": "OPENAI_API_KEY",
-                    "api_endpoint": "https://api.openai.com/v1/chat/completions",
+                    "api_endpoint": "https://api.openai.com/v1",
                 },
                 "Anthropic": {
                     "access_token_env": "ANTHROPIC_API_KEY",
                     "api_endpoint": "https://api.anthropic.com/v1/messages",
                 },
                 "Google": {"access_token_env": "GOOGLE_API_KEY", "api_endpoint": ""},
-                "OpenRouter": {
-                    "access_token_env": "OPENROUTER_API_KEY",
-                    "api_endpoint": "https://openrouter.ai/api/v1/chat/completions",
-                },
-                "Cerebras": {
-                    "access_token_env": "CEREBRAS_API_KEY",
-                    "api_endpoint": "https://api.cerebras.ai/v1",
-                },
-                "Nebius": {
-                    "access_token_env": "NEBIUS_API_KEY",
-                    "api_endpoint": "https://api.studio.nebius.ai/v1/",
+                **OPENAI_COMPATIBLE_PROVIDER_DEFAULTS,
+                "Yandex": {
+                    "access_token_env": "YANDEX_API_KEY",
+                    "api_endpoint": "https://llm.api.cloud.yandex.net/foundationModels/v1/completion",
                 },
             },
             "languages": {
@@ -85,9 +152,8 @@ class SettingsManager:
             if os.path.exists(self.settings_file):
                 with open(self.settings_file, "r", encoding="utf-8") as f:
                     loaded_settings = json.load(f)
-                    # Обновляем дефолтные настройки загруженными
                     self._update_dict_recursively(default_settings, loaded_settings)
-                    return default_settings
+            self._normalize_settings(default_settings)
             return default_settings
         except Exception as e:
             print(f"Ошибка при загрузке настроек: {e}")
@@ -102,13 +168,95 @@ class SettingsManager:
                 else:
                     target[key] = value
 
+    def _normalize_settings(self, settings):
+        """Приводит старые структуры настроек к текущему контракту."""
+        openai_settings = settings.get("providers", {}).get("OpenAI", {})
+        openai_endpoint = (openai_settings.get("api_endpoint") or "").rstrip("/")
+        if openai_endpoint.endswith("/chat/completions"):
+            openai_settings["api_endpoint"] = openai_endpoint[
+                : -len("/chat/completions")
+            ]
+
+        for provider_name, defaults in OPENAI_COMPATIBLE_PROVIDER_DEFAULTS.items():
+            provider_settings = settings.get("providers", {}).get(provider_name, {})
+            endpoint = (provider_settings.get("api_endpoint") or "").rstrip("/")
+            default_endpoint = defaults["api_endpoint"]
+            if not endpoint:
+                provider_settings["api_endpoint"] = default_endpoint
+                continue
+
+            if endpoint.endswith("/chat/completions"):
+                provider_settings["api_endpoint"] = endpoint
+                continue
+
+            if endpoint.endswith("/v1") or endpoint.endswith("/openai/v1"):
+                provider_settings["api_endpoint"] = f"{endpoint}/chat/completions"
+
+        models_settings = settings.setdefault(
+            "models", {"available": [], "current": None}
+        )
+        current_model = models_settings.get("current")
+        if isinstance(current_model, str):
+            matched_model = next(
+                (
+                    model
+                    for model in models_settings.get("available", [])
+                    if model.get("name") == current_model
+                    or model.get("model_name") == current_model
+                ),
+                None,
+            )
+            models_settings["current"] = (
+                {
+                    "provider": matched_model["provider"],
+                    "model_name": matched_model["model_name"],
+                }
+                if matched_model
+                else None
+            )
+        elif current_model is not None and not isinstance(current_model, dict):
+            models_settings["current"] = None
+
     def save_settings(self):
         """Сохраняет текущие настройки в файл."""
         try:
+            settings_dir = os.path.dirname(self.settings_file)
+            if settings_dir:
+                os.makedirs(settings_dir, exist_ok=True)
             with open(self.settings_file, "w", encoding="utf-8") as f:
                 json.dump(self.settings, f, indent=4, ensure_ascii=False)
+            return
+        except PermissionError as e:
+            if not self._save_error_reported:
+                print(f"Ошибка при сохранении настроек (нет доступа): {e}")
+                self._save_error_reported = True
+            if not self._save_fallback_attempted:
+                self._save_fallback_attempted = True
+                fallback_dir = self._resolve_user_config_dir()
+                try:
+                    os.makedirs(fallback_dir, exist_ok=True)
+                    self.settings_file = os.path.join(fallback_dir, "settings.json")
+                    with open(self.settings_file, "w", encoding="utf-8") as f:
+                        json.dump(self.settings, f, indent=4, ensure_ascii=False)
+                    print(
+                        f"settings.json сохранен в безопасное место: {self.settings_file}"
+                    )
+                    return
+                except Exception as inner:
+                    print(f"Ошибка при сохранении настроек (fallback): {inner}")
         except Exception as e:
             print(f"Ошибка при сохранении настроек: {e}")
+
+    def _resolve_user_config_dir(self) -> str:
+        """Определяет директорию для пользовательских настроек OS-специфично."""
+        if sys.platform.startswith("win"):
+            base = os.getenv("APPDATA", os.path.expanduser("~"))
+            return os.path.join(base, "LLMTranslator")
+        if sys.platform == "darwin":
+            return os.path.join(
+                os.path.expanduser("~/Library/Application Support"), "LLMTranslator"
+            )
+        return os.path.join(os.path.expanduser("~/.config"), "llm_translator")
 
     def get_window_geometry(self):
         """Возвращает геометрию окна."""
@@ -179,7 +327,6 @@ class SettingsManager:
             }
         else:
             self.settings["languages"]["available"] = languages
-            # Если текущий язык больше не в списке доступных, меняем на первый доступный
             if self.settings["languages"]["current"] not in languages:
                 self.settings["languages"]["current"] = (
                     languages[0] if languages else "ru"
@@ -190,19 +337,17 @@ class SettingsManager:
         """Возвращает список доступных моделей и текущую модель."""
         models_config = self.settings.get("models", {}).get("available", [])
         current_model_config = self.settings.get("models", {}).get("current")
+        if not isinstance(current_model_config, dict):
+            current_model_config = None
 
         hydrated_models = []
         for model_conf in models_config:
             provider_name = model_conf["provider"]
             provider_settings = self.get_provider_settings(provider_name)
 
-            # Получаем токен доступа из переменных окружения
             access_token_env = provider_settings.get("access_token_env", "")
-            access_token = ""
-            if access_token_env:
-                access_token = os.getenv(access_token_env, "")
+            access_token = os.getenv(access_token_env, "") if access_token_env else ""
 
-            # Получаем endpoint с fallback на дефолтные значения
             api_endpoint = provider_settings.get("api_endpoint")
             if not api_endpoint and provider_name.lower() == "yandex":
                 api_endpoint = (
@@ -217,7 +362,6 @@ class SettingsManager:
                 "access_token": access_token,
             }
 
-            # Добавляем folder_id для Yandex провайдера
             if provider_name.lower() == "yandex":
                 folder_id = provider_settings.get("folder_id")
                 if folder_id:
@@ -245,7 +389,6 @@ class SettingsManager:
 
         model = {"provider": provider, "model_name": model_name, "streaming": streaming}
 
-        # Проверяем, существует ли модель с таким именем
         existing_model = next(
             (
                 m
@@ -258,7 +401,6 @@ class SettingsManager:
         if not existing_model:
             self.settings["models"]["available"].append(model)
 
-        # Если текущая модель не выбрана, устанавливаем новую модель как текущую
         if not self.settings["models"]["current"]:
             self.settings["models"]["current"] = {
                 "provider": provider,
@@ -289,17 +431,15 @@ class SettingsManager:
 
     def set_current_model(self, provider, model_name):
         """Устанавливает текущую модель."""
-        if "models" in self.settings:
-            # Проверяем, существует ли модель с таким именем
-            if any(
-                m["provider"] == provider and m["model_name"] == model_name
-                for m in self.settings["models"]["available"]
-            ):
-                self.settings["models"]["current"] = {
-                    "provider": provider,
-                    "model_name": model_name,
-                }
-                self.save_settings()
+        if "models" in self.settings and any(
+            m["provider"] == provider and m["model_name"] == model_name
+            for m in self.settings["models"]["available"]
+        ):
+            self.settings["models"]["current"] = {
+                "provider": provider,
+                "model_name": model_name,
+            }
+            self.save_settings()
 
     def set_model_access_token(self, model_name, access_token):
         """Устанавливает токен доступа для указанной модели."""
@@ -335,13 +475,10 @@ class SettingsManager:
 
         if model_info:
             access_token_env = model_info.get("access_token_env", "")
-            if access_token_env:
-                access_token = os.getenv(access_token_env, "")
-                model_info["access_token"] = access_token
-            else:
-                model_info["access_token"] = ""
+            model_info["access_token"] = (
+                os.getenv(access_token_env, "") if access_token_env else ""
+            )
 
-            # Добавляем folder_id для Yandex провайдера
             if model_info.get("provider", "").lower() == "yandex":
                 provider_settings = self.get_provider_settings(model_info["provider"])
                 folder_id = provider_settings.get("folder_id", "")
@@ -394,7 +531,6 @@ class SettingsManager:
                 index = self.settings["languages"]["available"].index(old_language)
                 self.settings["languages"]["available"][index] = new_language
 
-                # Если редактируем текущий язык, обновляем его
                 if self.settings["languages"]["current"] == old_language:
                     self.settings["languages"]["current"] = new_language
 
@@ -406,7 +542,6 @@ class SettingsManager:
             if language in self.settings["languages"]["available"]:
                 self.settings["languages"]["available"].remove(language)
 
-                # Если удаляем текущий язык, меняем на первый доступный
                 if self.settings["languages"]["current"] == language:
                     self.settings["languages"]["current"] = (
                         self.settings["languages"]["available"][0]
@@ -418,7 +553,6 @@ class SettingsManager:
 
     def get_system_prompt(self) -> str:
         prompt = self.settings.get("system_prompt", "")
-        # Защита от пустого промпта
         return prompt or "Ты профессиональный переводчик. Переведи текст на {language}."
 
     def set_system_prompt(self, prompt):
@@ -465,7 +599,6 @@ class SettingsManager:
             self.settings["font"] = {}
 
         self.settings["font"].update({"family": font_family, "size": font_size})
-
         self.save_settings()
 
     def get_prompts(self):

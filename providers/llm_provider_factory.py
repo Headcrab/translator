@@ -13,6 +13,18 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+OPENAI_COMPATIBLE_PROVIDERS = {
+    "custom",
+    "cerebras",
+    "nebius",
+    "groq",
+    "deepseek",
+    "mistral",
+    "xai",
+    "together",
+    "perplexity",
+}
+
 
 class LLMProviderFactory:
     """Фабрика провайдеров языковых моделей."""
@@ -34,16 +46,40 @@ class LLMProviderFactory:
                 "endpoint": "https://openrouter.ai/api/v1/chat/completions",
                 "env_var": "OPENROUTER_API_KEY",
             },
+            "Groq": {
+                "endpoint": "https://api.groq.com/openai/v1/chat/completions",
+                "env_var": "GROQ_API_KEY",
+            },
+            "DeepSeek": {
+                "endpoint": "https://api.deepseek.com/v1/chat/completions",
+                "env_var": "DEEPSEEK_API_KEY",
+            },
+            "Mistral": {
+                "endpoint": "https://api.mistral.ai/v1/chat/completions",
+                "env_var": "MISTRAL_API_KEY",
+            },
+            "xAI": {
+                "endpoint": "https://api.x.ai/v1/chat/completions",
+                "env_var": "XAI_API_KEY",
+            },
+            "Together": {
+                "endpoint": "https://api.together.xyz/v1/chat/completions",
+                "env_var": "TOGETHER_API_KEY",
+            },
+            "Perplexity": {
+                "endpoint": "https://api.perplexity.ai/chat/completions",
+                "env_var": "PERPLEXITY_API_KEY",
+            },
             "Yandex": {
                 "endpoint": "https://llm.api.cloud.yandex.net/foundationModels/v1/completion",
                 "env_var": "YANDEX_API_KEY",
             },
             "Cerebras": {
-                "endpoint": "https://api.cerebras.ai/v1",
+                "endpoint": "https://api.cerebras.ai/v1/chat/completions",
                 "env_var": "CEREBRAS_API_KEY",
             },
             "Nebius": {
-                "endpoint": "https://api.studio.nebius.ai/v1/",
+                "endpoint": "https://api.studio.nebius.ai/v1/chat/completions",
                 "env_var": "NEBIUS_API_KEY",
             },
         }
@@ -71,7 +107,7 @@ class LLMProviderFactory:
             return GoogleProvider(model_info)
         elif provider_name == "yandex":
             return YandexProvider(model_info)
-        elif provider_name in ["custom", "cerebras", "nebius"]:
+        elif provider_name in OPENAI_COMPATIBLE_PROVIDERS:
             return CustomProvider(model_info)
         else:
             raise ValueError(f"Неизвестный провайдер: {provider_name}")
