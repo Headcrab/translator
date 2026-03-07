@@ -1,17 +1,26 @@
-import requests
-import threading
-import time
+"""Вспомогательные async-обертки для фонового перевода."""
+
+from typing import Optional, Callable, Awaitable
 import logging
-import llm_api
 
-# Настройка логирования
-logging.basicConfig(level=logging.INFO)
+from llm_api import LLMApi
 
-def perform_translation(text):
+logger = logging.getLogger(__name__)
+
+
+async def perform_translation(
+    api: LLMApi,
+    text: str,
+    target_lang: str,
+    streaming_callback: Optional[Callable[[str], Awaitable[None]]] = None,
+) -> str:
+    """Запускает перевод через уже подготовленный экземпляр ``LLMApi``."""
     try:
-        translated = llm_api.translate(text)
-        logging.info("Перевод успешно выполнен")
-        return translated
-    except Exception as e:
-        logging.error(f"Ошибка при выполнении перевода: {e}")
-        return "Ошибка перевода"
+        return await api.translate(
+            text,
+            target_lang,
+            streaming_callback=streaming_callback,
+        )
+    except Exception as error:
+        logger.error("Ошибка при выполнении перевода: %s", error)
+        raise

@@ -1,1 +1,1 @@
-# тесты для LLM Translator 
+# тесты для LLM Translator

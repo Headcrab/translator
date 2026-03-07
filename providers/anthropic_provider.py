@@ -109,68 +109,47 @@ class AnthropicProvider(BaseProvider):
         return full_response
 
     async def get_available_models(self) -> List[Dict[str, Any]]:
-        """Получает список доступных моделей от Anthropic."""
-        # Сначала проверяем валидность API ключа
+        """Получает список доступных моделей от Anthropic через официальный endpoint."""
         headers = {
             "x-api-key": self.access_token,
             "anthropic-version": "2023-06-01",
-            "Content-Type": "application/json",
+            "Accept": "application/json",
         }
+
+        url = "https://api.anthropic.com/v1/models"
 
         try:
             async with aiohttp.ClientSession() as session:
-                # Делаем минимальный тестовый запрос для проверки ключа
-                test_data = {
-                    "model": "claude-3-haiku-20240307",
-                    "messages": [{"role": "user", "content": "test"}],
-                    "max_tokens": 1,
-                }
+                async with session.get(url, headers=headers) as response:
+                    response_text = await response.text()
+                    if response.status != 200:
+                        # прокинем читаемую ошибку через общий обработчик
+                        await self._log_http_response(response, response_text)
+                        await self._handle_http_error(
+                            response, "получения списка моделей"
+                        )
 
-                async with session.post(
-                    "https://api.anthropic.com/v1/messages",
-                    headers=headers,
-                    json=test_data,
-                ) as response:
-                    if response.status == 401:
-                        logging.error("Anthropic API key is invalid")
-                        return []
-                    # Остальные ошибки игнорируем - главное что ключ валидный
+                    data = await response.json()
+                    models = []
+                    for item in data.get("data", []):
+                        model_id = item.get("id") or item.get("name")
+                        if not model_id:
+                            continue
+                        display_name = item.get("display_name") or model_id
+                        description = (
+                            item.get("description") or f"Anthropic {display_name}"
+                        )
+                        models.append(
+                            {
+                                "name": f"Anthropic - {display_name}",
+                                "model_name": model_id,
+                                "description": description,
+                            }
+                        )
+
+                    # сортировка по id для стабильности
+                    return sorted(models, key=lambda x: x["model_name"])
 
         except Exception as e:
-            logging.error(f"Error validating Anthropic API key: {e}")
+            logging.error(f"Error getting Anthropic models: {e}")
             return []
-
-        # Возвращаем список моделей только если ключ валидный
-        models = [
-            {
-                "name": "Anthropic - Claude 3 Opus",
-                "model_name": "claude-3-opus-20240229",
-                "description": "Most capable model for highly complex tasks",
-            },
-            {
-                "name": "Anthropic - Claude 3 Sonnet",
-                "model_name": "claude-3-sonnet-20240229",
-                "description": "Ideal balance of intelligence and speed",
-            },
-            {
-                "name": "Anthropic - Claude 3 Haiku",
-                "model_name": "claude-3-haiku-20240307",
-                "description": "Fastest and most compact model for simpler tasks",
-            },
-            {
-                "name": "Anthropic - Claude 2.1",
-                "model_name": "claude-2.1",
-                "description": "Previous generation model with strong capabilities",
-            },
-            {
-                "name": "Anthropic - Claude 2.0",
-                "model_name": "claude-2.0",
-                "description": "Previous generation model",
-            },
-            {
-                "name": "Anthropic - Claude Instant",
-                "model_name": "claude-instant-1.2",
-                "description": "Fast and cost-effective model",
-            },
-        ]
-        return models

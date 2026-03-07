@@ -3,6 +3,7 @@
 from typing import Any, Dict, Optional, Callable, Coroutine, List
 from providers.base_provider import BaseProvider
 import aiohttp
+import json
 import logging
 
 logger = logging.getLogger(__name__)
@@ -51,8 +52,16 @@ class YandexProvider(BaseProvider):
         if not yandex_messages:
             raise ValueError("Нет валидных сообщений для отправки")
 
-        # Формируем запрос в формате Yandex GPT
-        model_uri = f"gpt://{self.folder_id}/{self.model_name}"
+        # Yandex часто отвечает 400, если первое сообщение не system. Убедимся, что system в начале
+        yandex_messages.sort(key=lambda m: 0 if m["role"] == "system" else 1)
+
+        # Формируем modelUri. Добавляем '/latest', если версия не указана
+        model_name = self.model_name or "yandexgpt-lite"
+        if not model_name.endswith(("/latest", "/rc")):
+            model_name_versioned = f"{model_name}/latest"
+        else:
+            model_name_versioned = model_name
+        model_uri = f"gpt://{self.folder_id}/{model_name_versioned}"
 
         if self._is_debug_mode():
             logger.debug(f"Yandex modelUri: {model_uri}")
@@ -70,10 +79,19 @@ class YandexProvider(BaseProvider):
             "messages": yandex_messages,
         }
 
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Api-Key {self.access_token}",
-        }
+        # Формируем заголовки авторизации (trim на всякий случай)
+        token = (self.access_token or "").strip()
+        if token.startswith(("Bearer ", "Api-Key ")):
+            auth_value = token
+        else:
+            # по умолчанию считаем, что передан API Key сервиса
+            auth_value = f"Api-Key {token}"
+
+        headers = {"Content-Type": "application/json", "Authorization": auth_value}
+
+        # Для IAM-токена требуется указать папку заголовком
+        if auth_value.startswith("Bearer ") and self.folder_id:
+            headers["x-folder-id"] = self.folder_id
 
         # Используем endpoint из конфигурации или дефолтный
         url = (
@@ -84,30 +102,46 @@ class YandexProvider(BaseProvider):
         if self._is_debug_mode():
             logger.debug(f"Using Yandex API endpoint: {url}")
 
-        # Принудительно логируем запрос в debug режиме
-        if self._is_debug_mode():
-            print(f"\n🔥 YANDEX REQUEST:")
-            print(f"URL: {url}")
-            print(f"Headers: {headers}")
-            print(f"Body: {prompt}")
-
         await self._log_http_request("POST", url, headers, prompt)
 
         async with aiohttp.ClientSession() as session:
             async with session.post(url, headers=headers, json=prompt) as response:
                 response_text = await response.text()
 
-                # Принудительно логируем ответ в debug режиме
-                if self._is_debug_mode():
-                    print(f"\n🔥 YANDEX RESPONSE:")
-                    print(f"Status: {response.status}")
-                    print(f"Headers: {dict(response.headers)}")
-                    print(f"Body: {response_text}")
-
+                # Подробный лог ответа
                 await self._log_http_response(response, response_text)
 
                 if response.status != 200:
-                    await self._handle_http_error(response, "перевода")
+                    # Пытаемся отдать пользователю понятное сообщение от Yandex
+                    try:
+                        data = json.loads(response_text)
+                        message = None
+                        if isinstance(data, dict):
+                            message = data.get("message") or data.get("error_message")
+                            err = data.get("error")
+                            if not message and isinstance(err, dict):
+                                message = err.get("message") or err.get("description")
+                            if not message and isinstance(err, str):
+                                message = err
+                            # иногда детали приходят в details
+                            if (
+                                not message
+                                and isinstance(data.get("details"), list)
+                                and data["details"]
+                            ):
+                                detail = data["details"][0]
+                                if isinstance(detail, dict):
+                                    message = detail.get("message") or detail.get(
+                                        "reason"
+                                    )
+                        if not message:
+                            message = response.reason or "Bad Request"
+                        raise Exception(
+                            f"Ошибка перевода в Yandex: {message} (HTTP {response.status})"
+                        )
+                    except (TypeError, ValueError, json.JSONDecodeError):
+                        # если парсинг не удался - стандартная обработка
+                        await self._handle_http_error(response, "перевода")
 
                 result = await response.json()
 

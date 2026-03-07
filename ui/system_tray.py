@@ -1,7 +1,6 @@
-import os
-from PyQt5.QtWidgets import QSystemTrayIcon, QMenu, QAction, QMainWindow
+from PyQt5.QtWidgets import QSystemTrayIcon, QMenu, QAction
 from PyQt5.QtGui import QIcon
-from ui import resources_rc  # Добавляем импорт ресурсов
+from ui import resources_rc as _resources_rc  # noqa: F401
 
 
 class SystemTrayHandler:

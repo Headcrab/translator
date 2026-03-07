@@ -10,6 +10,7 @@ from PyQt5.QtWidgets import (
     QPushButton,
     QMessageBox,
 )
+
 # from PyQt5.QtCore import Qt
 from .styles import get_style
 
@@ -20,17 +21,19 @@ class AddPromptDialog(QDialog):
     def __init__(self, parent=None, prompt_info=None):
         """
         Инициализация диалога.
-        
+
         Args:
             parent: Родительское окно
             prompt_info: Информация о промпте для редактирования (если None - создание нового)
         """
         super().__init__(parent)
         self.prompt_info = prompt_info
-        self.setWindowTitle("Добавить промпт" if not prompt_info else "Редактировать промпт")
+        self.setWindowTitle(
+            "Добавить промпт" if not prompt_info else "Редактировать промпт"
+        )
         self.setModal(True)
         self.setup_ui()
-        
+
         if prompt_info:
             self.load_prompt_info()
 
@@ -64,7 +67,7 @@ class AddPromptDialog(QDialog):
 
         self.ok_button = QPushButton("OK")
         self.ok_button.clicked.connect(self.accept)
-        
+
         cancel_button = QPushButton("Отмена")
         cancel_button.clicked.connect(self.reject)
 
@@ -95,24 +98,21 @@ class AddPromptDialog(QDialog):
             QMessageBox.warning(self, "Ошибка", "Введите текст промпта")
             return None
 
-        return {
-            "name": name,
-            "text": text
-        }
+        return {"name": name, "text": text}
 
     def center_relative_to_parent(self):
         """Центрирует окно относительно родительского окна."""
         if self.parent():
             parent_geometry = self.parent().geometry()
             parent_center = parent_geometry.center()
-            
+
             # Получаем размеры текущего окна
             size = self.geometry()
-            
+
             # Вычисляем позицию для центрирования
             x = parent_center.x() - size.width() // 2
             y = parent_center.y() - size.height() // 2
-            
+
             # Перемещаем окно
             self.move(x, y)
 
@@ -122,4 +122,4 @@ class AddPromptDialog(QDialog):
             theme_mode = self.parent().settings_manager.get_theme()
             style = get_style(theme_mode)
             self.setStyleSheet(style)
-            self.update() 
+            self.update()

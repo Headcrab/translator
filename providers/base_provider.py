@@ -13,6 +13,15 @@ logger = logging.getLogger(__name__)
 class BaseProvider(ABC):
     """Абстрактный базовый класс для всех провайдеров LLM."""
 
+    _SENSITIVE_HEADERS = {
+        "authorization",
+        "proxy-authorization",
+        "x-api-key",
+        "api-key",
+        "x-auth-token",
+        "x-access-token",
+    }
+
     def __init__(self, model_info: Dict[str, Any]):
         if not isinstance(model_info, dict):
             raise TypeError("model_info должен быть словарем")
@@ -23,10 +32,52 @@ class BaseProvider(ABC):
         self.model_info = model_info
 
     def _is_debug_mode(self) -> bool:
-        """Проверяет включен ли debug режим."""
-        import main
+        """Проверяет включен ли debug режим (без жёсткой привязки к модулю main)."""
+        try:
+            import main  # может отсутствовать в контексте импортов
 
-        return getattr(main, "DEBUG_MODE", False)
+            if getattr(main, "DEBUG_MODE", False):
+                return True
+        except Exception:
+            pass
+
+        # проверяем уровень логгера
+        root_logger = logging.getLogger()
+        if root_logger.getEffectiveLevel() <= logging.DEBUG:
+            return True
+
+        # флаг окружения
+        if os.getenv("LLM_DEBUG", "").lower() in ("1", "true", "yes", "on"):
+            return True
+
+        return False
+
+    @classmethod
+    def _mask_header_value(cls, header_name: str, header_value: Any) -> str:
+        """Маскирует чувствительные заголовки перед логированием."""
+        if header_value is None:
+            return ""
+
+        value = str(header_value)
+        normalized_name = header_name.lower()
+        if normalized_name not in cls._SENSITIVE_HEADERS:
+            return value
+
+        if not value:
+            return value
+
+        if len(value) <= 8:
+            return "***"
+
+        return f"{value[:4]}***{value[-4:]}"
+
+    @classmethod
+    def _mask_headers(cls, headers: Dict[str, Any]) -> Dict[str, str]:
+        """Возвращает копию заголовков с маскировкой секретов."""
+        return {
+            key: cls._mask_header_value(key, value)
+            for key, value in (headers or {}).items()
+        }
 
     async def _log_http_request(
         self, method: str, url: str, headers: dict, data: dict = None
@@ -36,17 +87,16 @@ class BaseProvider(ABC):
             return
 
         logger.debug(f"\n{'=' * 80}")
-        logger.debug(f"🔄 HTTP REQUEST: {method} {url}")
+        logger.debug(f"HTTP REQUEST: {method} {url}")
         logger.debug(f"{'=' * 80}")
 
-        # Показываем ВСЕ заголовки включая API ключи
-        logger.debug("📋 HEADERS (FULL - INCLUDING API KEYS):")
-        for key, value in headers.items():
+        logger.debug("HEADERS (SENSITIVE VALUES MASKED):")
+        for key, value in self._mask_headers(headers).items():
             logger.debug(f"  {key}: {value}")
 
         # Показываем тело запроса
         if data:
-            logger.debug(f"\n📤 REQUEST BODY:")
+            logger.debug("\nREQUEST BODY:")
             if isinstance(data, dict):
                 logger.debug(json.dumps(data, indent=2, ensure_ascii=False))
             else:
@@ -62,21 +112,20 @@ class BaseProvider(ABC):
             return
 
         logger.debug(f"\n{'=' * 80}")
-        logger.debug(f"📨 HTTP RESPONSE: {response.status} {response.reason}")
+        logger.debug(f"HTTP RESPONSE: {response.status} {response.reason}")
         logger.debug(f"{'=' * 80}")
 
-        # Показываем ВСЕ заголовки ответа
-        logger.debug("📋 RESPONSE HEADERS:")
-        for key, value in response.headers.items():
+        logger.debug("RESPONSE HEADERS:")
+        for key, value in self._mask_headers(dict(response.headers)).items():
             logger.debug(f"  {key}: {value}")
 
         # Показываем тело ответа
-        logger.debug(f"\n📥 RESPONSE BODY:")
+        logger.debug("\nRESPONSE BODY:")
         try:
             # Пытаемся распарсить как JSON для красивого вывода
             parsed_json = json.loads(response_text)
             logger.debug(json.dumps(parsed_json, indent=2, ensure_ascii=False))
-        except:
+        except Exception:
             # Если не JSON, показываем как есть
             logger.debug(response_text)
 
@@ -97,7 +146,7 @@ class BaseProvider(ABC):
         try:
             error_text = await response.text()
             await self._log_http_response(response, error_text)
-        except:
+        except Exception:
             pass
 
         provider_name = self.__class__.__name__.replace("Provider", "")

@@ -8,6 +8,7 @@ from ui.main_window import MainWindow
 from ui.system_tray import SystemTrayHandler
 from hotkeys import register_global_hotkeys
 from settings_manager import SettingsManager
+from env_utils import load_env_files
 from qasync import QEventLoop
 import logging
 from PyQt5.QtNetwork import QLocalServer, QLocalSocket
@@ -87,9 +88,13 @@ if __name__ == "__main__":
         )
         args = parser.parse_args()
 
+        loaded_env_files = load_env_files()
+
         # Устанавливаем глобальный debug режим
         DEBUG_MODE = args.debug
         setup_logging(DEBUG_MODE)
+        if DEBUG_MODE and loaded_env_files:
+            print(f"Loaded .env files: {', '.join(loaded_env_files)}")
 
         server_name = "LLM_Translator_Server"
 

@@ -442,7 +442,7 @@ class SettingsWindow(QDialog):
         ok_button.clicked.connect(self.save_settings)
 
         cancel_button = QPushButton("Отмена")
-        cancel_button.clicked.connect(self.close)
+        cancel_button.clicked.connect(self.reject)
 
         buttons_layout.addStretch()
         buttons_layout.addWidget(ok_button)
@@ -586,9 +586,6 @@ class SettingsWindow(QDialog):
 
     def closeEvent(self, event):
         """Переопределяем поведение при закрытии окна настроек."""
-        # Сохраняем все настройки перед закрытием
-        self.save_settings()
-
         # Сохранение геометрии
         geom = self.geometry()
         self.settings_manager.set_settings_window_geometry(
@@ -677,11 +674,11 @@ class SettingsWindow(QDialog):
                 if index >= 0:
                     self.parent().prompt_combo.setCurrentIndex(index)
 
-        self.hide()
-
         # Обновляем тему в главном окне
         if self.parent():
             self.parent().apply_theme()
+
+        self.accept()
 
     def add_model(self):
         """Добавляет новую модель."""
@@ -784,7 +781,6 @@ class SettingsWindow(QDialog):
         selected = self.models_list.currentItem()
         if selected:
             display_name = selected.text()
-            current_position = self.models_list.currentRow()
             available_models, _ = self.settings_manager.get_models()
 
             # Находим модель по отображаемому имени

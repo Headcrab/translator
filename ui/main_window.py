@@ -40,11 +40,13 @@ class TextEditWithCopyButton(QTextEdit):
 
         # Создаем кнопку копирования
         self.copy_button = QToolButton(self)
+        self.copy_button.setObjectName("copy_button")
         self.copy_button.setIcon(
             self.style().standardIcon(self.style().SP_DialogSaveButton)
         )
         self.copy_button.setIconSize(QSize(16, 16))
         self.copy_button.setFixedSize(28, 28)
+        self.copy_button.setAutoRaise(True)
         # Стиль кнопки будет применяться через общую тему
 
     def resizeEvent(self, event):
@@ -83,7 +85,7 @@ class MainWindow(QMainWindow):
         self.show_window_requested.connect(self.show_window)
 
         self.current_translation_task = None  # Текущая задача перевода
-        self._translation_tasks = set()
+        self._show_cancelled_message = False
 
         self._setup_ui()
 
@@ -106,8 +108,8 @@ class MainWindow(QMainWindow):
         # Создаем верхний виджет для кнопок и комбобоксов
         top_widget = QWidget(self)
         top_layout = QHBoxLayout(top_widget)
-        top_layout.setContentsMargins(10, 10, 10, 5)
-        top_layout.setSpacing(5)
+        top_layout.setContentsMargins(12, 12, 12, 6)
+        top_layout.setSpacing(8)
 
         # Кнопка для перевода текста
         translate_button = QToolButton(self)
@@ -117,6 +119,7 @@ class MainWindow(QMainWindow):
         translate_button.setIconSize(QSize(20, 20))
         translate_button.setFixedSize(32, 32)
         translate_button.setToolTip("Перевести")
+        translate_button.setAutoRaise(True)
         self.translate_button = translate_button
 
         # Дропбокс выбора языка
@@ -166,6 +169,7 @@ class MainWindow(QMainWindow):
         settings_button.setIconSize(QSize(20, 20))
         settings_button.setFixedSize(32, 32)
         settings_button.setToolTip("Настройки")
+        settings_button.setAutoRaise(True)
         settings_button.clicked.connect(self.open_settings)
 
         # Изменяем порядок добавления виджетов в верхний layout
@@ -230,10 +234,12 @@ class MainWindow(QMainWindow):
 
         # Создаем кнопку отмены перевода
         self.cancel_button = QToolButton(self)
+        self.cancel_button.setObjectName("cancel_button")
         self.cancel_button.setIcon(QIcon(":/icons/cancel.svg"))
         self.cancel_button.setIconSize(QSize(20, 20))
         self.cancel_button.setFixedSize(16, 16)
         self.cancel_button.setToolTip("Отменить перевод")
+        self.cancel_button.setAutoRaise(True)
         self.cancel_button.clicked.connect(self.cancel_translation)
         self.cancel_button.hide()  # Скрыта по умолчанию
         status_layout.addWidget(self.cancel_button)
@@ -312,64 +318,59 @@ class MainWindow(QMainWindow):
     @asyncSlot()
     async def start_translation(self):
         """Запускает процесс перевода с учетом режима streaming."""
+        if self.current_translation_task and not self.current_translation_task.done():
+            self.statusBar().showMessage("Перевод уже выполняется.", 3000)
+            return
+
+        if not self.text_edit.toPlainText().strip():
+            return
+
         try:
-            self.cancel_button.show()  # Показываем кнопку отмены
+            self._set_translation_in_progress(True)
             task = asyncio.create_task(self._start_translation_async())
             self.current_translation_task = task
-            self._translation_tasks.add(task)
-            task.add_done_callback(lambda t: self._translation_tasks.discard(t))
         except Exception as e:
+            self._set_translation_in_progress(False)
             self.show_error_message(str(e))
 
     async def handle_streaming_translation(self):
         """Обрабатывает потоковый перевод."""
-        self.progress_bar.show()
         self.translated_text.clear()
 
         text = self.text_edit.toPlainText()
         target_lang = self.language_combo.currentText()
         model_config = self.get_selected_model_config()
 
-        try:
-            llm_api = LLMApi(model_config, self.settings_manager)
-            print(f"🔥 DEBUG STREAMING: model_config = {model_config}")
-            # Создаем асинхронную лямбда-функцию для callback
-            translated = await llm_api.translate(
-                text, target_lang, streaming_callback=lambda t: self.update_result(t)
-            )
-            print(
-                f"🔥 DEBUG STREAMING: translated = '{translated}' (type: {type(translated)}, len: {len(translated) if translated else 'None'})"
-            )
+        llm_api = LLMApi(model_config, self.settings_manager)
+        print(f"DEBUG STREAMING: model_config = {model_config}")
+        # Создаем асинхронную лямбда-функцию для callback
+        translated = await llm_api.translate(
+            text, target_lang, streaming_callback=lambda t: self.update_result(t)
+        )
+        print(
+            f"DEBUG STREAMING: translated = '{translated}' (type: {type(translated)}, len: {len(translated) if translated else 'None'})"
+        )
 
-            # Если streaming не сработал, устанавливаем результат напрямую
-            if translated and not self.translated_text.toPlainText():
-                self.translated_text.setText(translated)
-                print(
-                    f"🔥 DEBUG STREAMING: Set text directly, UI field = '{self.translated_text.toPlainText()}'"
-                )
-        finally:
-            self.progress_bar.hide()
+        # Если streaming не сработал, устанавливаем результат напрямую
+        if translated and not self.translated_text.toPlainText():
+            self.translated_text.setText(translated)
+            print(
+                f"DEBUG STREAMING: Set text directly, UI field = '{self.translated_text.toPlainText()}'"
+            )
 
     async def handle_regular_translation(self):
         """Обрабатывает обычный перевод."""
-        self.progress_bar.show()
-
         text = self.text_edit.toPlainText()
         target_lang = self.language_combo.currentText()
         model_config = self.get_selected_model_config()
 
-        try:
-            llm_api = LLMApi(model_config, self.settings_manager)
-            translated = await llm_api.translate(text, target_lang)
-            print(
-                f"🔥 DEBUG: translated = '{translated}' (type: {type(translated)}, len: {len(translated) if translated else 'None'})"
-            )
-            self.translated_text.setText(translated)
-            print(
-                f"🔥 DEBUG: UI field after setText = '{self.translated_text.toPlainText()}'"
-            )
-        finally:
-            self.progress_bar.hide()
+        llm_api = LLMApi(model_config, self.settings_manager)
+        translated = await llm_api.translate(text, target_lang)
+        print(
+            f"DEBUG: translated = '{translated}' (type: {type(translated)}, len: {len(translated) if translated else 'None'})"
+        )
+        self.translated_text.setText(translated)
+        print(f"DEBUG: UI field after setText = '{self.translated_text.toPlainText()}'")
 
     @asyncSlot()
     async def on_clipboard_updated(self, text):
@@ -409,7 +410,7 @@ class MainWindow(QMainWindow):
         self.settings_manager.set_window_geometry(
             geometry.x(), geometry.y(), geometry.width(), geometry.height()
         )
-        self.cancel_translation()
+        self.cancel_translation(show_message=False)
         event.ignore()
         self.hide()
 
@@ -521,13 +522,13 @@ class MainWindow(QMainWindow):
 
     async def update_result(self, text):
         """Асинхронное обновление текста перевода с обработкой специальных маркеров"""
-        print(f"🔥 DEBUG update_result called with: '{text}' (type: {type(text)})")
+        print(f"DEBUG update_result called with: '{text}' (type: {type(text)})")
         if not text or text.startswith("[DONE]"):
-            print("🔥 DEBUG update_result: returning early (empty or DONE)")
+            print("DEBUG update_result: returning early (empty or DONE)")
             return
         if text.startswith("[META]"):
             self.statusBar().showMessage(text[6:], 5000)
-            print("🔥 DEBUG update_result: META message set")
+            print("DEBUG update_result: META message set")
             return
 
         # Добавляем текст и автоматически прокручиваем
@@ -536,7 +537,7 @@ class MainWindow(QMainWindow):
         self.translated_text.ensureCursorVisible()
         QApplication.processEvents()
         print(
-            f"🔥 DEBUG update_result: text added, UI field = '{self.translated_text.toPlainText()}')"
+            f"DEBUG update_result: text added, UI field = '{self.translated_text.toPlainText()}')"
         )
 
     def get_selected_model_config(self):
@@ -592,22 +593,46 @@ class MainWindow(QMainWindow):
         """Асинхронная часть начала перевода."""
         try:
             model_config = self.get_selected_model_config()
+            if not model_config:
+                raise ValueError("Не выбрана модель для перевода")
+
+            if not model_config.get("access_token"):
+                raise ValueError(
+                    "Не указан токен доступа для модели. Пожалуйста, добавьте токен в настройках."
+                )
+
             if model_config.get("streaming", False):
                 await self.handle_streaming_translation()
             else:
                 await self.handle_regular_translation()
         except asyncio.CancelledError:
-            self.translated_text.append("\nПеревод отменен.")
+            if self._show_cancelled_message:
+                self.statusBar().showMessage("Перевод отменен.", 3000)
+            raise
         except Exception as e:
             self.show_error_message(str(e))
         finally:
-            self.cancel_button.hide()  # Скрываем кнопку отмены после завершения
+            self.current_translation_task = None
+            self._show_cancelled_message = False
+            self._set_translation_in_progress(False)
 
-    def cancel_translation(self):
+    def cancel_translation(self, show_message=True):
         """Отменяет текущий процесс перевода."""
-        for task in list(self._translation_tasks):
-            if not task.done():
-                task.cancel()
+        task = self.current_translation_task
+        if task and not task.done():
+            self._show_cancelled_message = show_message
+            task.cancel()
+        else:
+            self._set_translation_in_progress(False)
+
+    def _set_translation_in_progress(self, in_progress: bool):
+        """Синхронизирует UI для активного перевода."""
+        self.translate_button.setEnabled(not in_progress)
+        self.model_combo.setEnabled(not in_progress)
+        self.language_combo.setEnabled(not in_progress)
+        self.prompt_combo.setEnabled(not in_progress)
+        self.progress_bar.setVisible(in_progress)
+        self.cancel_button.setVisible(in_progress)
 
     def copy_translation(self):
         """Копирует переведенный текст в буфер обмена."""

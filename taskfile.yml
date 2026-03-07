@@ -1,16 +1,30 @@
-version: '3'
+version: "3"
+
+vars:
+  PIP_INSTALL: python -m pip install --disable-pip-version-check --prefer-binary --retries 10 --timeout 120
 
 tasks:
   install:
-    desc: Установка зависимостей проекта
+    desc: Установка runtime и build-зависимостей проекта
     cmds:
-      - pip install -r requirements.txt
-      - pip install pyinstaller
+      - "{{.PIP_INSTALL}} -r requirements.txt"
+      - "{{.PIP_INSTALL}} pyinstaller"
+
+  install-dev:
+    desc: Установка зависимостей для тестов и линтинга
+    deps: [install]
+    cmds:
+      - "{{.PIP_INSTALL}} -r requirements-dev.txt"
 
   run:
     desc: Запуск приложения
     cmds:
       - python main.py
+
+  run-debug:
+    desc: Запуск приложения в debug-режиме
+    cmds:
+      - python main.py --debug
 
   build:
     desc: Сборка для текущей платформы с уменьшением размера бинарника
@@ -49,18 +63,19 @@ tasks:
 
   test:
     desc: Запуск тестов (если есть)
+    deps: [install-dev]
     cmds:
       - python -m pytest tests/
 
   ruff-check:
     desc: Проверка стиля кода с помощью ruff
-    deps: [install]
+    deps: [install-dev]
     cmds:
       - python -m ruff check .
 
   ruff-format-check:
     desc: Проверка форматирования кода
-    deps: [install]
+    deps: [install-dev]
     cmds:
       - python -m ruff format --check .
 
@@ -70,18 +85,18 @@ tasks:
 
   format:
     desc: Автоматическое форматирование кода
-    deps: [install]
+    deps: [install-dev]
     cmds:
       - python -m ruff format .
 
   fix:
     desc: Автоматическое исправление проблем с кодом
-    deps: [install]
+    deps: [install-dev]
     cmds:
       - python -m ruff check --fix .
 
   lint:
     desc: Полная проверка кода
-    deps: [ruff]
+    deps: [install-dev, ruff]
     cmds:
       - python -m mypy .
