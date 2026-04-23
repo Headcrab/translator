@@ -13,6 +13,7 @@ from PyQt5.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QLabel,
+    QInputDialog,
 )
 from PyQt5.QtCore import Qt, QSize
 from PyQt5.QtGui import QIcon
@@ -20,6 +21,7 @@ from settings_manager import SettingsManager
 from .styles import get_style
 from typing import Dict, Optional
 from providers.llm_provider_factory import LLMProviderFactory
+from env_utils import set_env_value
 import asyncio
 import os
 
@@ -112,6 +114,16 @@ class AddModelDialog(QDialog):
         self.api_key_edit = QLineEdit()
         self.api_key_edit.setPlaceholderText("Имя переменной окружения для API ключа")
 
+        api_key_layout = QHBoxLayout()
+        api_key_layout.addWidget(self.api_key_edit)
+
+        self.add_api_key_button = QPushButton("+")
+        self.add_api_key_button.setObjectName("add_api_key_button")
+        self.add_api_key_button.setFixedSize(24, 24)
+        self.add_api_key_button.setToolTip("Добавить API ключ в .env")
+        self.add_api_key_button.clicked.connect(self.add_api_key_to_env)
+        api_key_layout.addWidget(self.add_api_key_button)
+
         # Добавляем поле для folder_id (только для Yandex)
         self.folder_id_edit = QLineEdit()
         self.folder_id_edit.setPlaceholderText("Идентификатор каталога Yandex Cloud")
@@ -126,7 +138,7 @@ class AddModelDialog(QDialog):
         # Добавляем поля в layout
         form_layout = QFormLayout()
         form_layout.addRow("Провайдер:", self.provider_combo)
-        form_layout.addRow("API Key Env:", self.api_key_edit)
+        form_layout.addRow("API Key Env:", api_key_layout)
         form_layout.addRow(self.folder_id_label, self.folder_id_edit)
         form_layout.addRow("Поиск:", self.search_edit)
         form_layout.addRow("Модель:", model_layout)
@@ -191,9 +203,65 @@ class AddModelDialog(QDialog):
                 self.refresh_models_button,
                 self.stream_checkbox,
                 self.api_key_edit,
+                self.add_api_key_button,
                 self.folder_id_edit,
             ]:
                 w.setEnabled(False)
+
+    def add_api_key_to_env(self):
+        """Добавляет API ключ в .env и текущую сессию окружения."""
+        access_token_env = self.api_key_edit.text().strip()
+        if not access_token_env:
+            QMessageBox.warning(
+                self,
+                "Ошибка",
+                "Укажите имя переменной окружения для API ключа.",
+            )
+            return
+
+        if os.getenv(access_token_env):
+            should_replace = QMessageBox.question(
+                self,
+                "Заменить ключ?",
+                f"Переменная '{access_token_env}' уже задана. Заменить значение в .env?",
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            if should_replace != QMessageBox.Yes:
+                return
+
+        api_key, ok = QInputDialog.getText(
+            self,
+            "Добавить API ключ",
+            f"Введите значение для {access_token_env}:",
+            QLineEdit.Password,
+        )
+        if not ok:
+            return
+
+        api_key = api_key.strip()
+        if not api_key:
+            QMessageBox.warning(self, "Ошибка", "API ключ не может быть пустым.")
+            return
+
+        try:
+            env_path = set_env_value(access_token_env, api_key)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(
+                self,
+                "Ошибка",
+                f"Не удалось сохранить API ключ: {exc}",
+            )
+            return
+
+        QMessageBox.information(
+            self,
+            "Готово",
+            f"Ключ сохранен в {env_path} и доступен текущему сеансу приложения.",
+        )
+
+        if self._has_provider_credentials(self.provider_combo.currentText()):
+            self.fetch_available_models()
 
     def filter_models(self, search_text: str):
         """Фильтрует список моделей на основе поискового запроса."""

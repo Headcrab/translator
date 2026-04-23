@@ -84,11 +84,27 @@ QPushButton#refresh_models_button {
     padding: 4px;
 }
 
+QPushButton#add_api_key_button {
+    background-color: #eef4ff;
+    border: none;
+    min-width: 24px;
+    padding: 4px;
+    font-weight: 700;
+}
+
 QPushButton#refresh_models_button:hover {
     background-color: #dce9ff;
 }
 
+QPushButton#add_api_key_button:hover {
+    background-color: #dce9ff;
+}
+
 QPushButton#refresh_models_button:pressed {
+    background-color: #c8dbff;
+}
+
+QPushButton#add_api_key_button:pressed {
     background-color: #c8dbff;
 }
 
@@ -312,11 +328,27 @@ QPushButton#refresh_models_button {
     padding: 4px;
 }
 
+QPushButton#add_api_key_button {
+    background-color: #22314a;
+    border: none;
+    min-width: 24px;
+    padding: 4px;
+    font-weight: 700;
+}
+
 QPushButton#refresh_models_button:hover {
     background-color: #2b4061;
 }
 
+QPushButton#add_api_key_button:hover {
+    background-color: #2b4061;
+}
+
 QPushButton#refresh_models_button:pressed {
+    background-color: #365079;
+}
+
+QPushButton#add_api_key_button:pressed {
     background-color: #365079;
 }
 
