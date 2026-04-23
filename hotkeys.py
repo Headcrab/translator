@@ -1,13 +1,37 @@
-import traceback
-import keyboard
-import pyperclip
-import time
+import importlib
 import logging
+import platform
+import time
+import traceback
+
+import pyperclip
+
+
+logger = logging.getLogger(__name__)
+
+
+def _load_keyboard_backend():
+    """Ленивая загрузка keyboard, чтобы не падать на неподдерживаемых платформах."""
+    if platform.system() == "Darwin":
+        logger.warning(
+            "Global hotkeys are disabled on macOS because the 'keyboard' package "
+            "crashes during initialization on this platform."
+        )
+        return None
+
+    try:
+        return importlib.import_module("keyboard")
+    except Exception as exc:
+        logger.warning("Failed to initialize global hotkeys backend: %s", exc)
+        return None
 
 
 def register_global_hotkeys(window, hotkey):
     """Функция для регистрации глобальных горячих клавиш"""
     # print(f"Регистрируем хоткей: {hotkey}")
+    keyboard = _load_keyboard_backend()
+    if keyboard is None:
+        return
 
     def wait_for_keys_release():
         """Ждет, пока все клавиши-модификаторы не будут отпущены"""
@@ -65,4 +89,6 @@ def register_global_hotkeys(window, hotkey):
 
 def unregister_global_hotkeys():
     """Функция для отмены регистрации глобальных горячих клавиш"""
-    keyboard.unhook_all()
+    keyboard = _load_keyboard_backend()
+    if keyboard is not None:
+        keyboard.unhook_all()

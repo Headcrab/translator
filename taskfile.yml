@@ -1,11 +1,22 @@
 version: "3"
 
 vars:
-  PIP_INSTALL: python -m pip install --disable-pip-version-check --prefer-binary --retries 10 --timeout 120
+  VENV_DIR: .venv
+  PYTHON: "{{.VENV_DIR}}/bin/python"
+  PIP_INSTALL: "{{.PYTHON}} -m pip install --disable-pip-version-check --prefer-binary --retries 10 --timeout 120"
 
 tasks:
+  venv:
+    desc: Создание локального виртуального окружения проекта
+    status:
+      - test -x {{.PYTHON}}
+    cmds:
+      - python3 -m venv {{.VENV_DIR}}
+      - "{{.PYTHON}} -m pip install --upgrade pip"
+
   install:
     desc: Установка runtime и build-зависимостей проекта
+    deps: [venv]
     cmds:
       - "{{.PIP_INSTALL}} -r requirements.txt"
       - "{{.PIP_INSTALL}} pyinstaller"
@@ -18,27 +29,29 @@ tasks:
 
   run:
     desc: Запуск приложения
+    deps: [venv]
     cmds:
-      - python main.py
+      - "{{.PYTHON}} main.py"
 
   run-debug:
     desc: Запуск приложения в debug-режиме
+    deps: [venv]
     cmds:
-      - python main.py --debug
+      - "{{.PYTHON}} main.py --debug"
 
   build:
     desc: Сборка для текущей платформы с уменьшением размера бинарника
     deps: [install]
     cmds:
-      - python convert_icon.py
-      - pyinstaller --onefile --strip --noconsole --name translator --icon ui/icons/icon.ico --add-data "settings.json:." --add-data "ui/icons/*:ui/icons" main.py
+      - "{{.PYTHON}} convert_icon.py"
+      - "{{.PYTHON}} -m PyInstaller -y --onefile --strip --noconsole --name translator --icon ui/icons/icon.ico --add-data \"settings.json:.\" --add-data \"ui/icons/*:ui/icons\" main.py"
 
   build-windows:
     desc: Сборка для Windows с минимальным размером (убедитесь, что UPX установлен)
     deps: [install]
     cmds:
-      - python convert_icon.py
-      - pyinstaller --onefile --noconsole --name translator.exe --icon ui/icons/icon.ico --add-data "settings.json;." --add-data "ui/icons/*;ui/icons" --distpath ./dist/windows main.py
+      - "{{.PYTHON}} convert_icon.py"
+      - "{{.PYTHON}} -m PyInstaller -y --onefile --noconsole --name translator.exe --icon ui/icons/icon.ico --add-data \"settings.json;.\" --add-data \"ui/icons/*;ui/icons\" --distpath ./dist/windows main.py"
 
   build-linux:
     desc: Кросс-компиляция для Linux через Docker с уменьшенным размером (в контейнере можно применять --strip)
@@ -53,8 +66,8 @@ tasks:
     desc: Сборка для MacOS с уменьшением размера бинарника
     deps: [install]
     cmds:
-      - python convert_icon.py
-      - pyinstaller --onefile --strip --noconsole --name translator --icon ui/icons/icon.png --add-data "settings.json:." --add-data "ui/icons/*:ui/icons" --distpath ./dist/macos main.py
+      - "{{.PYTHON}} convert_icon.py"
+      - "{{.PYTHON}} -m PyInstaller -y --onefile --strip --noconsole --name translator --icon ui/icons/icon.png --add-data \"settings.json:.\" --add-data \"ui/icons/*:ui/icons\" --distpath ./dist/macos main.py"
 
   clean:
     desc: Очистка артефактов сборки
@@ -65,19 +78,19 @@ tasks:
     desc: Запуск тестов (если есть)
     deps: [install-dev]
     cmds:
-      - python -m pytest tests/
+      - "{{.PYTHON}} -m pytest tests/"
 
   ruff-check:
     desc: Проверка стиля кода с помощью ruff
     deps: [install-dev]
     cmds:
-      - python -m ruff check .
+      - "{{.PYTHON}} -m ruff check ."
 
   ruff-format-check:
     desc: Проверка форматирования кода
     deps: [install-dev]
     cmds:
-      - python -m ruff format --check .
+      - "{{.PYTHON}} -m ruff format --check ."
 
   ruff:
     desc: Полная проверка кода с помощью ruff
@@ -87,16 +100,16 @@ tasks:
     desc: Автоматическое форматирование кода
     deps: [install-dev]
     cmds:
-      - python -m ruff format .
+      - "{{.PYTHON}} -m ruff format ."
 
   fix:
     desc: Автоматическое исправление проблем с кодом
     deps: [install-dev]
     cmds:
-      - python -m ruff check --fix .
+      - "{{.PYTHON}} -m ruff check --fix ."
 
   lint:
     desc: Полная проверка кода
     deps: [install-dev, ruff]
     cmds:
-      - python -m mypy .
+      - "{{.PYTHON}} -m mypy ."
