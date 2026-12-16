@@ -1,0 +1,33 @@
+[package]
+name = "translator-rs"
+version = "0.2.0"
+edition = "2021"
+description = "Translator Rust · native macOS AppKit client"
+license = "MIT"
+repository = "https://github.com/Headcrab/translator"
+
+[dependencies]
+translator-native = { path = "../native-common" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+block2 = "0.6"
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+  "std", "NSArray", "NSString", "NSDictionary", "NSAttributedString", "NSObject",
+  "NSBundle", "NSTimer", "NSDate", "NSGeometry", "NSNotification", "NSURL", "NSRange",
+  "NSEnumerator", "NSRunLoop", "NSValue", "NSUndoManager", "objc2-core-foundation"
+] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+  "std", "bitflags", "objc2-core-foundation", "NSAccessibility", "NSAccessibilityProtocols", "NSAlert", "NSAppearance", "NSApplication",
+  "NSAttributedString", "NSBox", "NSButton", "NSButtonCell", "NSCell", "NSClipView", "NSColor", "NSComboBox", "NSControl",
+  "NSEvent", "NSFont", "NSFontDescriptor", "NSParagraphStyle", "block2", "NSFontManager", "NSGraphics", "NSImage", "NSMenu", "NSMenuItem",
+  "NSOpenPanel", "NSPanel", "NSPasteboard", "NSPopUpButton", "NSPopUpButtonCell", "NSProgressIndicator",
+  "NSResponder", "NSRunningApplication", "NSSavePanel", "NSScreen", "NSScrollView", "NSScroller",
+  "NSSecureTextField", "NSSegmentedControl", "NSSegmentedCell", "NSSplitView", "NSText", "NSTextContainer", "NSTextInputClient", "NSSearchField", "NSSearchFieldCell",
+  "NSTextField", "NSTextView", "NSTextStorage", "NSView", "NSWindow", "NSWorkspace", "libc"
+] }
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+strip = "symbols"

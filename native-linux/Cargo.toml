@@ -1,0 +1,22 @@
+[package]
+name = "translator-gtk"
+version = "0.2.0"
+edition = "2021"
+description = "GTK Linux desktop for Translator Rust"
+license = "MIT"
+
+[[bin]]
+name = "translator-rs"
+path = "src/main.rs"
+
+[dependencies]
+translator-native = { path = "../native-common" }
+gtk = { version = "0.18.2", features = ["v3_24"] }
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.release]
+opt-level = 2
+strip = "symbols"

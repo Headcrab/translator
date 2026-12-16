@@ -36,3 +36,6 @@ settings_local.py
 
 # Local notes
 PLAN.md
+
+# Rust build outputs
+**/target/

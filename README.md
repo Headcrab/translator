@@ -1,178 +1,91 @@
-# LLM Translator
+<p align="center"><img src="native-common/assets/icon.png" width="80" height="80" alt=""></p>
+<h1 align="center">Translator Rust</h1>
+<p align="center"><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
-Универсальный десктопный переводчик, использующий мощности больших языковых моделей (LLM) для быстрого перевода выделенного текста по горячей клавише.
+Select text in another app, press **Ctrl+Shift+T**, then check the text before sending it to the model you choose. The shortcut fills the editor. **Only Translate sends the text.**
 
-![_](https://img.shields.io/badge/Python-3.9+-blue.svg)
-![_](https://img.shields.io/badge/Qt-PyQt5-green.svg)
-![_](https://img.shields.io/badge/license-MIT-lightgrey.svg)
-![_](https://img.shields.io/badge/status-in--development-orange.svg)
+## Download 0.2.0
 
----
+| Platform | Download | After extracting |
+| --- | --- | --- |
+| macOS 11+ · Apple Silicon | [macOS ZIP](https://github.com/Headcrab/translator/releases/download/v0.2.0/Translator-Rust-0.2.0-macOS-Apple-Silicon.zip) | Move `Translator Rust.app` to Applications. |
+| Windows 10/11 · x64 | [Windows ZIP](https://github.com/Headcrab/translator/releases/download/v0.2.0/Translator-Rust-0.2.0-Windows-x64.zip) | Open `Translator Rust.exe` in the extracted folder. |
+| Linux · x64 | [Linux tar.gz](https://github.com/Headcrab/translator/releases/download/v0.2.0/Translator-Rust-0.2.0-Linux-x64.tar.gz) | Run `./translator-gtk` with GTK 3.24 and glibc 2.39 or later. |
 
-## Ключевые возможности
+[Release notes](https://github.com/Headcrab/translator/releases/tag/v0.2.0) · [SHA-256 checksums](https://github.com/Headcrab/translator/releases/download/v0.2.0/SHA256SUMS) · [Test report (RU)](QA.md)
 
-*   **Перевод по горячей клавише**: Выделите текст в любом приложении, нажмите `Ctrl+Shift+T`, и получите перевод в один клик.
-*   **Несколько LLM-провайдеров**: OpenAI, Anthropic, Google, OpenRouter, Groq, DeepSeek, Mistral, xAI, Together, Perplexity, Yandex, Cerebras и Nebius.
-*   **Гибкая настройка**: Управляйте моделями, промптами, языками и горячими клавишами через графический интерфейс.
-*   **Системный трей**: Приложение работает в фоне и не мешает вашему рабочему процессу.
-*   **Кастомные промпты**: Создавайте свои системные промпты для получения переводов в нужном стиле (формальном, разговорном и т.д.).
-*   **Автозагрузка `.env`**: Приложение подхватывает ключи из `.env` в текущей директории или рядом с исполняемым файлом.
+The macOS app is ad hoc signed, not notarized by Apple. The Windows app is unsigned. If your OS blocks a package, build from source rather than disabling security checks. The Linux interface was tested under X11. The macOS and Windows packages were checked without running their GUIs on those systems.
 
-## Как это работает
+![The Linux app translating an English sample into Russian, with the source and result side by side](docs/translator-linux.png)
 
-1.  Приложение регистрирует глобальную горячую клавишу в системе.
-2.  При нажатии на `Ctrl+Shift+T`, оно автоматически копирует выделенный текст в буфер обмена.
-3.  Текст отправляется на выбранный LLM-провайдер с указанным системным промптом.
-4.  Результат перевода отображается в главном окне приложения.
+*Offline demo on Linux. The app interface is in Russian; this guide pairs key actions with their on-screen labels.*
 
-## Установка
+## Try it without an API key
 
-Для автоматизации рутинных задач в проекте используется `Taskfile`.
+Use the command for your platform. On Windows and Linux, open a terminal in the folder containing the executable.
 
-### Требования
-*   Python 3.9+
-*   [Task](https://taskfile.dev/installation/)
-*   `pip` для установки зависимостей
+| Platform | Command |
+| --- | --- |
+| macOS · Terminal | `"/Applications/Translator Rust.app/Contents/MacOS/translator-rs" --demo` |
+| Windows · PowerShell | `& '.\Translator Rust.exe' --demo` |
+| Linux · Terminal | `./translator-gtk --demo` |
 
-### Шаги установки
+Keep the sample and **Русский** selected. Click **Перевести** (Translate). The demo plays back one built-in example without network access or changes to your profile. Quit and reopen without `--demo` to translate your own text.
 
-1.  **Клонируйте репозиторий:**
-    ```bash
-    git clone https://github.com/Headcrab/translator.git
-    cd translator
-    ```
+## Your first translation
 
-2.  **Создайте и активируйте виртуальное окружение (рекомендуется):**
-    ```powershell
-    # Для Windows
-    python -m venv venv
-    .\venv\Scripts\Activate.ps1
-    ```
+1. Open **Настройки → Модели** (Settings → Models). Add or edit a model. Choose a provider and enter a model ID your account can use, or select one from its catalog.
+2. Enter your key in the **API-ключ** field or set the provider’s environment variable, such as `OPENAI_API_KEY`. For Yandex, enter the Folder ID too. Choose **Сохранить** (Save).
+3. Paste your text or capture a selection. Pick the target language, prompt and model. To add a language, open **Настройки → Языки** (Languages).
+4. Click **Перевести**. If streaming is enabled and supported, the translation appears as it is generated. Click **Копировать** to copy the translation.
 
-3.  **Установите зависимости:**
-    ```bash
-    task install
-    ```
+**Providers:** OpenAI, Anthropic, Google, OpenRouter, Groq, DeepSeek, Mistral, xAI, Together, Perplexity, Yandex, Cerebras and Nebius. Calls may incur provider charges. The bundled list is a starting point, not a guarantee of access to a specific model.
 
-4.  **Установите dev-зависимости для тестов и линтинга (если нужны):**
-    ```bash
-    task install-dev
-    ```
+**Local models:** Already running an OpenAI-compatible server? Select `Custom` and enter its model ID and endpoint, for example `http://127.0.0.1:8000/v1`. An anonymous local server needs no key. The app does not bundle a model server.
 
-## Конфигурация
+## Keyboard shortcuts
 
-Управление настройками идёт через графический интерфейс. Конфиг читается в таком порядке:
+| Action | macOS | Windows / Linux |
+| --- | --- | --- |
+| Capture selection (default) | Control+Shift+T | Ctrl+Shift+T |
+| Translate | ⌘ Return | Ctrl+Enter |
+| Cancel a running request | Esc | Esc |
+| Copy result and hide | ⇧⌘Y | Ctrl+Shift+Y |
+| Settings | ⌘ , | Ctrl+, |
 
-1.  путь из переменной окружения `LLM_TRANSLATOR_SETTINGS_FILE`;
-2.  `settings.json` рядом с приложением / в корне репозитория;
-3.  пользовательский конфиг:
-    *   Windows: `%APPDATA%\LLMTranslator\settings.json`
-    *   macOS: `~/Library/Application Support/LLMTranslator/settings.json`
-    *   Linux: `~/.config/llm_translator/settings.json`
+**No selection?** On macOS, check Accessibility permission for Translator Rust. Linux global capture requires X11; on Wayland, paste manually. If another app owns the shortcut, change it in settings.
 
-Если локальный `settings.json` недоступен для записи, приложение сохраняет настройки в пользовательский config-dir.
+**Model unavailable?** Check the key, refresh the provider catalog or type a valid ID. All models from one provider share the same connection settings.
 
-### Переменные окружения для API-ключей
+## Privacy and profiles
 
-Для безопасного хранения API-ключей рекомендуется использовать переменные окружения. При добавлении новой модели в настройках укажите имя переменной окружения вместо самого ключа.
+- A translation sends the text and prompt to the selected endpoint. Verify the destination before approving a custom connection. Don’t send confidential text to an unapproved service.
+- Keys saved in settings go to a local **plain-text** `.env` file, not the operating system’s keychain. Keep it private. JSON exports omit those keys but include prompts and API addresses. Review them before sharing.
+- Quit 0.1.0 before upgrading. The Rust profile format is unchanged. To import a Python profile, use **Настройки → Профиль** (Profile), select `settings.json`, then save. Import does not copy an adjacent `.env`.
 
-Пример для PowerShell:
-```powershell
-$env:OPENAI_API_KEY="ваш_ключ_здесь"
-$env:ANTHROPIC_API_KEY="ваш_ключ_здесь"
-$env:OPENROUTER_API_KEY="ваш_ключ_здесь"
-```
+<details>
+<summary>Profile locations and custom paths</summary>
 
-Или создайте файл `.env` в корне проекта:
-```
-OPENAI_API_KEY="ваш_ключ_здесь"
-ANTHROPIC_API_KEY="ваш_ключ_здесь"
-OPENROUTER_API_KEY="ваш_ключ_здесь"
-GROQ_API_KEY="ваш_ключ_здесь"
-```
+| Platform | Default folder for <code>settings.json</code> |
+| --- | --- |
+| macOS | `~/Library/Application Support/LLMTranslatorRust/` |
+| Windows | `%APPDATA%\LLMTranslatorRust` |
+| Linux | `~/.config/llm_translator_rust/` or `$XDG_CONFIG_HOME/llm_translator_rust/` |
 
-### Основные настройки:
-*   **Models**: Добавьте модели и выберите провайдера. Для OpenAI-compatible провайдеров endpoint уже предзаполнен.
-*   **Providers**: Для Yandex нужен `Folder ID`, для остальных обычно достаточно имени env-переменной с токеном.
-*   **Prompts**: Редактируйте системные промпты для управления стилем перевода.
-*   **Hotkey**: Измените горячую клавишу для вызова переводчика.
-*   **Languages**: Настройте список языков для перевода.
-*   **Theme / Font / Behavior**: Настройте внешний вид, шрифт, автозапуск в трее и поведение окна.
+Set `LLM_TRANSLATOR_SETTINGS_FILE` to an absolute JSON path to override the location. Launch from a trusted folder: the app can load an existing local `.env` and, on first run, a legacy `settings.json`.
 
-### Поддерживаемые env-переменные
+</details>
 
-*   `OPENAI_API_KEY`
-*   `ANTHROPIC_API_KEY`
-*   `GOOGLE_API_KEY`
-*   `OPENROUTER_API_KEY`
-*   `GROQ_API_KEY`
-*   `DEEPSEEK_API_KEY`
-*   `MISTRAL_API_KEY`
-*   `XAI_API_KEY`
-*   `TOGETHER_API_KEY`
-*   `PERPLEXITY_API_KEY`
-*   `YANDEX_API_KEY`
-*   `CEREBRAS_API_KEY`
-*   `NEBIUS_API_KEY`
+## Build from source
 
-## Использование
+Use stable Rust and run the command for your OS from the repository root. Each native app uses the same [Rust core](native-common).
 
-1.  **Запустите приложение:**
-    ```bash
-    task run
-    ```
+| Interface | Prerequisites | Command |
+| --- | --- | --- |
+| [AppKit](native-mac/README.md) | Xcode Command Line Tools | `bash native-mac/scripts/package-macos.sh` |
+| [Win32](native-win/README.md) | Rust MSVC, Visual Studio C++ Build Tools, Windows SDK | `cargo build --release --locked --manifest-path native-win/Cargo.toml` |
+| [GTK 3](native-linux) | C toolchain, pkg-config, GTK 3 development files | `cargo build --release --locked --manifest-path native-linux/Cargo.toml` |
 
-    Для подробного HTTP-лога:
-    ```bash
-    task run-debug
-    ```
+Test the core: `cargo test --locked --manifest-path native-common/Cargo.toml`. To report a problem, include your OS, app version from **О программе** (About) and steps to reproduce, but no keys or private text.
 
-2.  **Используйте горячую клавишу:**
-    *   Выделите любой текст на вашем компьютере.
-    *   Нажмите `Ctrl+Shift+T` (или вашу кастомную комбинацию).
-    *   Окно приложения появится с результатом перевода.
-
-## Сборка приложения
-
-Для создания исполняемого файла для вашей платформы используйте:
-```bash
-task build
-```
-Для кросс-компиляции под другие ОС доступны отдельные задачи: `task build-windows`, `task build-linux`, `task build-mac`.
-
-## Запуск тестов
-
-Для проверки корректной работы модулей выполните:
-```bash
-task test
-```
-
-Для линтинга и форматирования:
-```bash
-task ruff-check
-task ruff-format-check
-task lint
-task format
-task fix
-```
-
-## Структура проекта
-
-```
-translator/
-├── providers/        # Модули для интеграции с различными LLM-провайдерами
-├── ui/               # Компоненты UI (PyQt5), включая окна, диалоги и иконки
-├── tests/            # Модульные и интеграционные тесты
-├── env_utils.py      # Загрузка переменных окружения из .env
-├── main.py           # Главная точка входа в приложение
-├── llm_api.py        # API для взаимодействия с LLM
-├── hotkeys.py        # Регистрация глобальных горячих клавиш
-├── settings_manager.py # Управление конфигурацией (settings.json)
-├── taskfile.yml      # Файл с задачами для автоматизации
-├── requirements.txt  # Runtime-зависимости
-└── requirements-dev.txt # Dev-зависимости для тестов и линтеров
-```
-
-## Лицензия
-
-Проект распространяется под лицензией MIT. Подробности см. в файле `LICENSE`. 
+[Report an issue](https://github.com/Headcrab/translator/issues) · [Original Python/Qt guide (RU)](docs/README.python.ru.md) · [MIT license](LICENSE)

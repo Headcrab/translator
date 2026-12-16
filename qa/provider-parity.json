@@ -1,0 +1,37 @@
+{
+  "providers": [
+    "OpenAI",
+    "Anthropic",
+    "Google",
+    "OpenRouter",
+    "Groq",
+    "DeepSeek",
+    "Mistral",
+    "xAI",
+    "Together",
+    "Perplexity",
+    "Yandex",
+    "Cerebras",
+    "Nebius",
+    "Custom"
+  ],
+  "translation_results_equal": 28,
+  "incremental_streams_equal": 13,
+  "yandex_regular_fallback_equal": true,
+  "catalog_id_lists_equal": 14,
+  "loopback_requests_per_version": 41,
+  "http11_tcp_connections_python": 41,
+  "http11_tcp_connections_rust": 1,
+  "rust_debug_lines_checked_for_sensitive_data": 41,
+  "matched_method_path_auth_and_json": 41,
+  "real_provider_calls": 0,
+  "llm_rs_sha256": "098a4d37b00f84719bdaff663a01d82234b0a7086da3ef4a56a8365d14855a13",
+  "limitations": [
+    "Only synthetic messages and local provider fixtures; no live credentials or models.",
+    "Connection reuse measured against one HTTP/1.1 test server, not 14 separate production hosts.",
+    "Yandex catalog is local, and its translation is non-streaming in either mode.",
+    "Python hard-coded remote origins are redirected to loopback before any connection.",
+    "Catalog comparison uses stable model IDs, not provider-specific labels.",
+    "The same plain prompt is used in both versions. Placeholder substitution has a separate Rust test."
+  ]
+}
